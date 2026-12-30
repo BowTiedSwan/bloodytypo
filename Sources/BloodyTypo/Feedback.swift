@@ -162,7 +162,7 @@ final class Feedback: ObservableObject {
                 if test { self.testMessage = "No!" }
                 if self.actuator == nil { self.actuator = DirectTrackpad() }
                 self.nextVoice = .now.advanced(by: .milliseconds(580))
-                let count = try await self.actuator?.sayNo(level: level) ?? 0
+                let count = try await self.actuator?.sayNo(preferences.voice, level: level) ?? 0
                 try Task.checkCancellation()
                 self.rumbleFailed = count == 0
                 if count == 0 {
@@ -272,6 +272,8 @@ struct Preferences: Codable {
     var rumbleHz: RumbleFrequency?
     var frequency: RumbleFrequency { rumbleHz ?? .mid }
     var rumbleLevel: Double?
+    var voiceStyle: VoiceStyle?
+    var voice: VoiceStyle { voiceStyle ?? .smooth }
     var motorLevel: Double { min(1, max(0.1, rumbleLevel ?? 0.55)) }
     var voiceSelected: Bool { strength == .rumble && frequency == .voice }
     var speaks: Bool { voiceSelected && useHaptics && !silent }

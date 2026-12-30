@@ -82,8 +82,8 @@ final class DirectTrackpad {
     }
 
     @MainActor
-    func sayNo(level: Double) async throws -> Int {
-        let frames = TrackpadVoice.no
+    func sayNo(_ style: VoiceStyle, level: Double) async throws -> Int {
+        let frames = TrackpadVoice.no(style)
         let start = ContinuousClock.now
         var sent = 0
         for frame in frames {
@@ -94,7 +94,7 @@ final class DirectTrackpad {
             try Task.checkCancellation()
             // Skip expired frames after UI stalls instead of sending a backlog.
             if deadline.advanced(by: .milliseconds(frame.duration)) <= .now { continue }
-            guard play([(frame.firstHz, frame.firstWeight), (frame.secondHz, 1 - frame.firstWeight)],
+            guard play(frame.tones(style),
                        ms: frame.duration, level: frame.level * level) else { return 0 }
             sent += 1
         }

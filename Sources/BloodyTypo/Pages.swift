@@ -285,7 +285,12 @@ private struct TrackpadSetup: View {
                         ForEach(RumbleFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
                     }.pickerStyle(.segmented).frame(maxWidth: 520)
                     Spacer()
-                    if !coach.prefs.voiceSelected {
+                    if coach.prefs.voiceSelected {
+                        Picker("Voice style", selection: Binding(
+                            get: { coach.prefs.voice }, set: { coach.prefs.voiceStyle = $0 })) {
+                            ForEach(VoiceStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                    } else {
                         Button("Compare frequencies") { feedback.testTrackpad(coach.prefs, compare: true) }
                             .buttonStyle(ActionStyle())
                     }

@@ -52,11 +52,22 @@ func snapshots(_ coach: Coach) async {
     precondition(selector.error(.near, vertical: "", preferences: voice) == nil)
     options.silent = true
     precondition(!options.speaks && options.outputStrength == .normal)
-    precondition(TrackpadVoice.no.count > 30 && TrackpadVoice.no.last!.start < 480)
-    for frame in TrackpadVoice.no {
-        precondition((0...1).contains(frame.firstWeight) && (0...1).contains(frame.level))
-        precondition(frame.firstHz > 0 && frame.firstHz < frame.secondHz && frame.secondHz <= 1600)
-        precondition((9...15).contains(frame.duration))
+    precondition(voice.voice == .smooth)
+    for style in VoiceStyle.allCases {
+        let frames = TrackpadVoice.no(style)
+        precondition(frames.count > 30 && frames.last!.start + frames.last!.duration < 580)
+        for frame in frames {
+            precondition((0...1).contains(frame.firstWeight) && (0...1).contains(frame.level))
+            precondition(frame.firstHz > 0 && frame.firstHz < frame.secondHz && frame.secondHz <= 1600)
+            precondition((8...15).contains(frame.duration))
+            let tones = frame.tones(style)
+            precondition(abs(tones.reduce(0.0) { $0 + $1.1 } - 1) < 1e-8)
+            for (hz, weight) in tones {
+                precondition(hz > 0 && (0...1).contains(weight))
+                let cycles = hz * frame.duration / 1000
+                if style == .smooth { precondition(abs(cycles.rounded() - cycles) < 1e-8) }
+            }
+        }
     }
     precondition(TapStrength.comparison.allSatisfy { $0.delay >= RumbleFrequency.spacingMS })
     precondition(RumbleFrequency.durationMS * 2 < RumbleFrequency.spacingMS)
