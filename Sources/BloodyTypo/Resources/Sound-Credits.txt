@@ -1,0 +1,27 @@
+Bloody Typo — Freesound effects
+
+All six source clips below are Creative Commons Zero (CC0 1.0).
+https://creativecommons.org/publicdomain/zero/1.0/
+
+File             Title                         Creator
+splash.wav       Blood Splat                   Vikra9409
+https://freesound.org/people/Vikra9409/sounds/825524/
+
+scream-1.wav     Short Scream                  riippumattog
+https://freesound.org/people/riippumattog/sounds/788867/
+
+scream-2.wav     MAN SCREAM                    queen_westeros
+https://freesound.org/people/queen_westeros/sounds/222582/
+
+scream-3.wav     Weird Scream                  caboose02169969
+https://freesound.org/people/caboose02169969/sounds/333211/
+
+scream-4.wav     Short scream sfx.wav          NiGo.13
+https://freesound.org/people/NiGo.13/sounds/697439/
+
+scream-5.wav     The Echoing Panic Scream      ArchieHealey
+https://freesound.org/people/ArchieHealey/sounds/877410/
+
+Source: Freesound public MP3 previews. Edited for brief feedback with
+trimming, high-pass filtering, level matching, fades and mono conversion.
+All typewriter and spatial buzz sounds were synthesized with Bloodshot.

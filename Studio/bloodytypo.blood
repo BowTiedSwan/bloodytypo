@@ -1,0 +1,80 @@
+/// Bloody Typo: three tactile signatures and a mechanical typebar.
+namespace bloodshot.bloodytypo
+
+priv fn typebar(path: str, pitch: f64) needs { std.sys.Fs } fails { bloodshot.Error } {
+    let tr = audio.sfx.Track.new(bloodshot.ms(110), 48000u32)
+    tr.key_tick(0u64, 0.0, 0.75)
+    tr.strike(bloodshot.ms(3), .Metal, pitch, 52.0, 0.85, 0.0, 0.68)
+    tr.strike(bloodshot.ms(6), .Felt, 185.0, 36.0, 0.42, 0.0, 0.65)
+    tr.strike(bloodshot.ms(32), .Wood, 560.0, 26.0, 0.71, 0.0, 0.29)
+    bloodshot.write_wav_i16(path, tr.master_clean(-24.0, -5.0))?
+}
+
+priv fn rasp(path: str, hz: f64, length: f64, end_ratio: f64) needs { std.sys.Fs } fails { bloodshot.Error } {
+    let tr = audio.sfx.Track.new(audio.ms_to_ns(length + 4.0), 48000u32)
+    for i in 1..8 {
+        let n = i.to_f64()
+        tr.glide_tone(0u64, length, hz * n, end_ratio * hz * n, 0.0, 0.0, 0.32 / n)
+    }
+    bloodshot.write_wav_i16(path, tr.master_clean(-24.0, -5.0))?
+}
+
+@derive(Copy)
+pub struct Pulse { pub bar: f32 }
+
+impl bloodshot.Painter for Pulse {
+    fn draw(p: Pulse, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let bg = ui.Color.srgb(10u8, 10u8, 10u8, 1.0)
+        let ink = ui.Color.srgb(220u8, 31u8, 58u8, 1.0)
+        let gray = ui.Color.srgb(83u8, 80u8, 78u8, 1.0)
+        let st = v.style(ui.Style { bg: .Some(bg) })
+        let count: u32 = if sample.t_ns < bloodshot.ms(1000) { 1 } else if sample.t_ns < bloodshot.ms(2000) { 2 } else { 3 }
+        v.stack("root", ui.Box { style: st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            for i in 0..31 {
+                let x = 4.0 + i.to_f32() * 5.0
+                let d = if i < 15 { 15 - i } else { i - 15 }
+                let active = if count == 1 { d <= 2 } else if count == 2 { d >= 2 && d <= 6 } else { d <= 2 || (d >= 6 && d <= 10) }
+                let peak = if count == 1 { d == 0 } else if count == 2 { d == 4 } else { d == 0 || d == 8 }
+                let h: f32 = if peak { p.bar } else if active { if i % 2 == 0 { 19.0 } else { 8.0 } } else { 2.0 }
+                let box = ui.Rect.new(x, 20.0 - h * 0.5, 2.0, h)
+                let _ = bloodshot.draw_panel_spec(mut v, "pulse$i", box, bloodshot.PanelSpec { fill: if active { ink } else { gray } })
+            }
+        }
+    }
+}
+
+pub fn bloodytypo_scene() -> bloodshot.Scene<Pulse> needs { std.sys.Fs } fails { bloodshot.Error } {
+    typebar("target/strike.wav", 1290.0)?
+    typebar("target/return.wav", 1100.0)?
+    typebar("target/space.wav", 790.0)?
+    rasp("target/near.wav", 230.0, 80.0, 1.0)?
+    rasp("target/middle.wav", 160.0, 115.0, 1.0)?
+    rasp("target/far.wav", 110.0, 155.0, 1.0)?
+    rasp("target/near-up.wav", 190.0, 80.0, 1.5)?
+    rasp("target/middle-up.wav", 130.0, 115.0, 1.5)?
+    rasp("target/far-up.wav", 90.0, 155.0, 1.5)?
+    rasp("target/near-down.wav", 285.0, 80.0, 0.667)?
+    rasp("target/middle-down.wav", 195.0, 115.0, 0.667)?
+    rasp("target/far-down.wav", 135.0, 155.0, 0.667)?
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Near")
+    seq.seek(bloodshot.ms(1000))
+    let _ = seq.beat("Middle")
+    seq.seek(bloodshot.ms(2000))
+    let _ = seq.beat("Far")
+    seq.seek(bloodshot.ms(3000))
+    bloodshot.Scene<Pulse> {
+        title: "Bloody Typo", duration_ns: bloodshot.ms(3000), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec { width_px: bloodshot.EvenPx(320u32), height_px: bloodshot.EvenPx(80u32), ..bloodshot.CanvasSpec.hd1080p60() }
+        rig: Pulse { bar: 34.0 }
+        auto_glide: true, audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(bloodytypo_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Bloody Typo: ${e.detail}"); 1u8 }
+        }
+    }
+}
