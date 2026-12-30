@@ -25,6 +25,12 @@ func snapshots(_ coach: Coach) async {
     window.setContentSize(NSSize(width: 1160, height: 805))
     var selector = SoundSelector()
     var options = Preferences()
+    options.haptics = false
+    options.mistake = .splash
+    let legacy = try! JSONEncoder().encode(options)
+    let restored = try! JSONDecoder().decode(Preferences.self, from: legacy)
+    precondition(restored.directTaps == nil && !restored.useHaptics && restored.mistake == .splash)
+    options = Preferences()
     precondition(selector.error(.near, vertical: "up", preferences: options) == "near-up")
     options.mistake = .splash
     precondition(selector.error(.far, vertical: "", preferences: options) == "splash")
@@ -65,6 +71,7 @@ func snapshots(_ coach: Coach) async {
         await save(page.rawValue)
     }
     coach.prefs.mistake = .scream
+    coach.prefs.directTaps = true
     coach.prefs.haptics = false
     coach.prefs.silent = true
     precondition(coach.prefs.useHaptics)

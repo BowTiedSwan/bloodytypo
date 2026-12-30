@@ -5,8 +5,8 @@
     <key>CFBundleName</key><string>Bloody Typo</string>
     <key>CFBundleDisplayName</key><string>Bloody Typo</string>
     <key>CFBundleIdentifier</key><string>io.github.bowtiedswan.bloodytypo</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.1.1</string>
+    <key>CFBundleVersion</key><string>2</string>
     <key>CFBundleExecutable</key><string>BloodyTypo</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>

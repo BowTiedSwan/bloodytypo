@@ -20,12 +20,15 @@ enum Assets {
 }
 
 @MainActor
-final class Feedback {
+final class Feedback: ObservableObject {
     private var sounds: [String: [AVAudioPlayer]] = [:]
     private var burst: Task<Void, Never>?
     private var alternate = false
     private var selector = SoundSelector()
     private var errorPlayer: AVAudioPlayer?
+    private var actuator: DirectTrackpad?
+    @Published private(set) var testMessage = ""
+    @Published private(set) var directFailed = false
 
     init() {
         for url in Assets.bundle.urls(forResourcesWithExtension: "wav", subdirectory: nil) ?? [] {
@@ -39,7 +42,17 @@ final class Feedback {
         }
     }
 
-    func stop() { burst?.cancel() }
+    func stop() {
+        burst?.cancel()
+        burst = nil
+        testMessage = ""
+    }
+
+    func resetTrackpad() {
+        stop()
+        actuator = nil
+        directFailed = false
+    }
 
     func silence() {
         for player in sounds.values.joined() where player.isPlaying { player.stop() }
@@ -56,7 +69,6 @@ final class Feedback {
     }
 
     func hit(space: Bool, preferences: Preferences) {
-        stop()
         alternate.toggle()
         if !preferences.silent && preferences.clicks {
             play(space ? "space" : alternate ? "strike" : "return", pan: 0, volume: preferences.volume)
@@ -70,21 +82,50 @@ final class Feedback {
             errorPlayer = play(sound, pan: pan, volume: preferences.volume)
         }
         guard preferences.useHaptics else { return }
-        let pattern: NSHapticFeedbackManager.FeedbackPattern
-        let count: Int
-        switch band {
-        case .near: pattern = .alignment; count = 1
-        case .middle: pattern = .levelChange; count = 2
-        case .far: pattern = .generic; count = 3
-        }
-        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
-        burst = Task {
+        let count = band == .near ? 1 : band == .middle ? 2 : 3
+        let direct = preferences.directTaps == true
+        tap(band, direct: direct)
+        guard count > 1 else { return }
+        burst = Task { [weak self] in
             for _ in 1..<count {
-                do { try await Task.sleep(for: .milliseconds(82)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(105)) } catch { return }
                 guard !Task.isCancelled else { return }
-                NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
+                self?.tap(band, direct: direct)
             }
         }
+    }
+
+    /// Delay the first pulse so the physical button click doesn't mask it.
+    func testTrackpad(_ preferences: Preferences) {
+        stop()
+        guard preferences.useHaptics else { return }
+        silence()
+        testMessage = "Ready…"
+        burst = Task { [weak self] in
+            for index in 1...3 {
+                do { try await Task.sleep(for: .milliseconds(index == 1 ? 650 : 340)) } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                self.tap(.far, direct: preferences.directTaps == true)
+                self.testMessage = "Tap \(index) / 3"
+            }
+        }
+    }
+
+    private func tap(_ band: Band, direct: Bool) {
+        if direct {
+            let shape: DirectTrackpad.Tap = band == .near ? .light : band == .middle ? .medium : .firm
+            if actuator == nil { actuator = DirectTrackpad() }
+            if actuator?.send(shape) == true {
+                if directFailed { directFailed = false }
+                return
+            }
+            // Drop stale handles after sleep or device changes. Retry on the next pulse.
+            actuator = nil
+            if !directFailed { directFailed = true }
+        }
+        let pattern: NSHapticFeedbackManager.FeedbackPattern =
+            band == .near ? .alignment : band == .middle ? .levelChange : .generic
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 }
 
@@ -110,6 +151,8 @@ enum MistakeSound: String, CaseIterable, Codable {
 struct Preferences: Codable {
     var layout = Layout.qwerty
     var haptics = true
+    // Missing in v0.1.0; preserve existing settings and require explicit opt-in.
+    var directTaps: Bool?
     var clicks = true
     var mistake = MistakeSound.buzz
     var silent = false

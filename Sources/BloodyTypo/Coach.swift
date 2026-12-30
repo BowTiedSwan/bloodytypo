@@ -14,7 +14,7 @@ final class Coach: ObservableObject {
     @Published var prefs: Preferences {
         didSet {
             if prefs.silent && !oldValue.silent { feedback.silence() }
-            if !prefs.useHaptics { feedback.stop() }
+            if !prefs.useHaptics || prefs.directTaps != oldValue.directTaps { feedback.resetTrackpad() }
             if !preview { defaults.set(try? JSONEncoder().encode(prefs), forKey: "preferences") }
         }
     }
@@ -176,6 +176,7 @@ final class Coach: ObservableObject {
 
     func navigate(_ destination: Page) {
         if page == .practice && destination != page { pause() }
+        if page == .settings && destination != page { feedback.stop() }
         page = destination
     }
 

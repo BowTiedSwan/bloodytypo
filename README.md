@@ -31,7 +31,9 @@ Open Settings with **⌘,** and try the three test buttons while touching the tr
 
 Stereo sound points in the direction you should move. With **Spatial buzz**, rising pitch means move up, falling means move down. The deeper the buzz, the farther you missed. For comic relief, choose **Blood splash** or **Scream** (five short voices with no immediate repeats). The splash on the pressed key can be turned off separately. **Silent mode** mutes all audio and keeps haptic correction enabled.
 
-Haptics use the public AppKit `NSHapticFeedbackManager`. Trackpad contact, compatible hardware, system settings and macOS determine what you feel. Rapid corrections cancel pending taps. A keyboard alone cannot generate the taps.
+**Can't feel the taps?** Keep a fingertip lightly on the trackpad, click **Test 3 taps** and leave your finger there. Standard mode uses AppKit `NSHapticFeedbackManager`, which macOS suppresses without trackpad contact. The test waits briefly after the click, then sends three spaced pulses with no audio.
+
+For hands on the keys, enable **Direct taps (experimental)**. This optional mode requests light, medium and firm taps from the built-in trackpad actuator without requiring finger contact. It uses the private macOS MultitouchSupport interface, may break after OS updates and isn't suitable for Mac App Store distribution. On failure it falls back to AppKit. It reads no touch data and requires no security changes. Even direct taps are localized to the trackpad and can be hard to feel through the keyboard. A new miss cancels the previous sequence.
 
 [See a wrong-key splash](Docs/miss.png) · [See the feedback controls](Docs/settings.png)
 

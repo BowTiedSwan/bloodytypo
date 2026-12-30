@@ -184,6 +184,7 @@ struct SettingsPage: View {
                         Toggle("Typewriter", isOn: $coach.prefs.clicks)
                     }
                 }
+                if coach.prefs.useHaptics { TrackpadSetup(feedback: coach.feedback) }
                 HStack {
                     Picker("Mistakes", selection: $coach.prefs.mistake) {
                         ForEach(MistakeSound.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -235,13 +236,38 @@ struct SettingsPage: View {
         }
     }
     var feedbackHelp: String {
-        let touch = "Rest a fingertip on a Force Touch trackpad to feel the taps. "
-        if coach.prefs.silent { return touch + "The farther you miss, the more taps you’ll feel." }
-        let explanation = coach.prefs.useHaptics ? touch : ""
+        if coach.prefs.silent { return "The farther you miss, the more taps you’ll feel." }
         switch coach.prefs.mistake {
-        case .buzz: return explanation + "The buzz pans toward the correct key. Rising pitch means move up, falling means move down. Deeper, longer buzzes mean a farther reach."
-        case .splash: return explanation + "A wet splat points toward the correct side of the keyboard."
-        case .scream: return explanation + "Each mistake plays one of five short screams at random, panned toward the correct key."
+        case .buzz: return "The buzz pans toward the correct key. Rising pitch means move up, falling means move down. Deeper, longer buzzes mean a farther reach."
+        case .splash: return "A wet splat points toward the correct side of the keyboard."
+        case .scream: return "Each mistake plays one of five short screams at random, panned toward the correct key."
         }
+    }
+}
+
+private struct TrackpadSetup: View {
+    @EnvironmentObject var coach: Coach
+    @ObservedObject var feedback: Feedback
+    var direct: Bool { coach.prefs.directTaps == true }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Toggle("Direct taps (experimental)", isOn: Binding(
+                    get: { direct }, set: { coach.prefs.directTaps = $0 }))
+                Spacer()
+                Text(feedback.testMessage).foregroundStyle(Color.bright)
+                Button("Test 3 taps") { feedback.testTrackpad(coach.prefs) }
+                    .buttonStyle(ActionStyle(primary: true))
+            }
+            if direct && feedback.directFailed {
+                Text("Direct taps unavailable. Using standard taps: keep a fingertip on the trackpad.")
+                    .foregroundStyle(.orange)
+            } else {
+                Text(direct
+                     ? "Uses a private macOS interface to pulse the built-in trackpad without touch. The effect is strongest on the pad itself."
+                     : "Keep a fingertip on the trackpad during the test. For hands on the keys, try Direct taps, which uses a private macOS interface.")
+                    .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }.padding(16).background(Color.panel)
     }
 }

@@ -26,9 +26,11 @@ struct BloodyTypoApp: App {
                     NSApp.setActivationPolicy(.regular)
                     NSApp.activate(ignoringOtherApps: true)
                     coach.attach()
+                    if CommandLine.arguments.contains("--haptic-setup") { coach.navigate(.settings) }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
                     if coach.page == .practice { coach.pause() }
+                    else { coach.feedback.stop() }
                 }
         }.windowStyle(.hiddenTitleBar).defaultSize(width: 1160, height: 805)
         .windowResizability(.contentMinSize)
