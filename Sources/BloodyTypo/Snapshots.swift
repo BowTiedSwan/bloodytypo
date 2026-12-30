@@ -53,6 +53,12 @@ func snapshots(_ coach: Coach) async {
     options.silent = true
     precondition(!options.speaks && options.outputStrength == .normal)
     precondition(voice.voice == .smooth && voice.word == .no && voice.shuffleWords != true)
+    var oldVoice = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(voice)) as! [String: Any]
+    oldVoice["voiceWord"] = "Wrong!"
+    oldVoice["shuffleWords"] = true
+    let updated = try! JSONDecoder().decode(Preferences.self, from: JSONSerialization.data(withJSONObject: oldVoice))
+    precondition(updated.word == .error && updated.shuffleWords == true && updated.motorLevel == 0.4)
+    precondition(VoiceWord.allCases.map(\.rawValue) == ["No", "Error!", "Fuck"])
     for word in VoiceWord.allCases {
         precondition(word.next(shuffle: false, after: word) == word)
         precondition(word.next(shuffle: true, after: word) != word)
@@ -70,6 +76,11 @@ func snapshots(_ coach: Coach) async {
                 precondition(frames.suffix(4).allSatisfy { $0.duration == last.duration && $0.firstHz == last.firstHz })
             }
             if word == .fuck { precondition(frames.first!.unvoiced && frames.last!.unvoiced) }
+            if word == .error {
+                precondition(frames.contains { $0.start < 100 && $0.level > 0.9 })
+                precondition(frames.contains { (160...200).contains($0.start) && $0.level < 0.35 })
+                precondition(frames.contains { $0.start > 210 && $0.level > 0.75 })
+            }
             for frame in frames {
                 precondition((0...1).contains(frame.firstWeight) && (0...1).contains(frame.level))
                 precondition(frame.firstHz > 0 && frame.firstHz < frame.secondHz && frame.secondHz <= 4000)

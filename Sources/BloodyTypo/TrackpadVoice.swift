@@ -5,7 +5,18 @@ enum VoiceStyle: String, Codable, CaseIterable {
 }
 
 enum VoiceWord: String, Codable, CaseIterable {
-    case no = "No", wrong = "Wrong!", fuck = "Fuck"
+    case no = "No", error = "Error!", fuck = "Fuck"
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let saved = try container.decode(String.self)
+        // Migrate the v0.1.6 word without losing the user's other preferences.
+        if saved == "Wrong!" { self = .error; return }
+        guard let word = Self(rawValue: saved) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown trackpad word")
+        }
+        self = word
+    }
 
     func next(shuffle: Bool, after previous: VoiceWord?) -> VoiceWord {
         guard shuffle else { return self }
@@ -24,11 +35,20 @@ enum TrackpadVoice {
         let firstWeight: Double
         let level: Double
         var unvoiced = false
+        var thirdHz: Double?
         var end: Double { start + duration }
 
         // The motor starts each sine at phase zero. Blend neighboring harmonics
         // so each also ends at zero as the resonances slide between them.
         func tones(_ style: VoiceStyle) -> [(Double, Double)] {
+            let base = primaryTones(style)
+            guard let thirdHz else { return base }
+            let pitch = 1000 / duration
+            let hz = style == .smooth ? (thirdHz / pitch).rounded() * pitch : thirdHz
+            return base.map { ($0.0, $0.1 * 0.83) } + [(hz, 0.17)]
+        }
+
+        private func primaryTones(_ style: VoiceStyle) -> [(Double, Double)] {
             if unvoiced || style == .robot { return [(firstHz, firstWeight), (secondHz, 1 - firstWeight)] }
             let pitch = 1000 / duration
             var result = [(pitch, 0.14)]
@@ -62,19 +82,20 @@ enum TrackpadVoice {
         (261, 108, 410,  889, 0.67, 0.00)
     ]
 
-    // Rhotic onset, accented open vowel and a distinctly nasal /ŋ/.
-    private static let wrong: [Point] = [
-        (  0, 100, 265, 1520, 0.56, 0.15),
-        ( 28, 106, 327, 1490, 0.51, 0.68),
-        ( 67, 118, 419, 1190, 0.52, 0.77),
-        ( 95, 130, 682, 1040, 0.56, 1.00),
-        (147, 128, 704, 1055, 0.55, 0.98),
-        (226, 110, 689, 1050, 0.59, 0.90),
-        (260, 100, 625, 1060, 0.61, 0.79),
-        (288,  93, 248, 1120, 0.79, 0.48),
-        (323,  91, 190, 1290, 0.85, 0.61),
-        (372,  88, 182, 1430, 0.83, 0.44),
-        (398,  88, 180, 1450, 0.82, 0.00)
+    // Stressed /ɛ/, a short dip, then a softer, r-colored second syllable.
+    private static let error: [Point] = [
+        (  0, 109, 460, 1810, 0.56, 0.28),
+        ( 22, 113, 475, 1790, 0.56, 0.92),
+        ( 58, 121, 500, 1770, 0.58, 1.00),
+        (104, 128, 518, 1740, 0.58, 0.94),
+        (137, 122, 490, 1610, 0.55, 0.77),
+        (169, 113, 445, 1400, 0.51, 0.36),
+        (188, 108, 420, 1360, 0.50, 0.23),
+        (219, 108, 455, 1410, 0.56, 0.78),
+        (253, 102, 446, 1390, 0.56, 0.83),
+        (313,  96, 431, 1350, 0.55, 0.72),
+        (353,  94, 430, 1350, 0.55, 0.59),
+        (378,  94, 430, 1350, 0.55, 0.00)
     ]
 
     // Leave room either side of /ʌ/ for the fricative and the stop.
@@ -91,7 +112,14 @@ enum TrackpadVoice {
     static func frames(for word: VoiceWord, style: VoiceStyle) -> [Frame] {
         switch word {
         case .no: return voiced(no, style)
-        case .wrong: return voiced(wrong, style)
+        case .error:
+            var frames = voiced(error, style)
+            for i in frames.indices {
+                // Bring F3 close to F2 through the /r/ transition.
+                let t = min(1, max(0, (frames[i].start - 105) / 75))
+                frames[i].thirdHz = 2500 - 845 * t
+            }
+            return frames
         case .fuck:
             // A short closure before the /k/ makes its release stand out.
             return noise(start: 0, levels: [0.07,0.12,0.16,0.19,0.21,0.24,0.26,0.25,
