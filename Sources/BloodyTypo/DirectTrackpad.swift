@@ -82,8 +82,7 @@ final class DirectTrackpad {
     }
 
     @MainActor
-    func sayNo(_ style: VoiceStyle, level: Double) async throws -> Int {
-        let frames = TrackpadVoice.no(style)
+    func speak(_ frames: [TrackpadVoice.Frame], style: VoiceStyle, level: Double) async throws -> Int {
         let start = ContinuousClock.now
         var sent = 0
         for frame in frames {

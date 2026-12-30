@@ -46,7 +46,9 @@ For hands on the keys, enable **Direct taps (experimental)**. This optional mode
 
 **Tune Rumble:** Click **Compare frequencies**, put your fingers on F and J, and watch the frequency readout. You’ll get two pulses each at 120, 160, 200 and 240 Hz. Select the frequency you feel best and click **Test 3 pulses** to confirm. Comparing leaves the saved selection unchanged. The starting frequency is 160 Hz. Adjust **Motor level** for both tones and Voice (10–100%, initially 55%). These settings are saved locally.
 
-**Make the trackpad talk:** Select **Voice** beside **240 Hz**, then **Play “No”**. **Smooth** uses a longer “n”, a falling vowel and harmonics that finish each pitch cycle together to reduce buzzing. Choose **Robot** to hear the original two-tone version. Both use the built-in trackpad and can be heard even when macOS speaker volume is muted. Clarity varies by trackpad. No speech recording or speech service is used at runtime.
+**Make the trackpad talk:** Select **Voice** beside **240 Hz**, choose **No**, **Wrong!** or **Fuck**, then click **Play** to preview the word. **No** ends with a short, steady “o”. **Smooth** blends harmonics and varies the pitch; **Robot** uses two tones at a fixed speaking pitch. Both use the built-in trackpad and can be heard even when macOS speaker volume is muted. Clarity varies by trackpad. No speech recording or speech service is used at runtime.
+
+The default word is **No**. Optional **Shuffle** picks from all three words, including the explicit one, without repeating the previous word. Click **Play next** to try it. Turning Shuffle off restores your selected word.
 
 Voice replaces speaker effects on mistakes. Near, medium and far misses use 60%, 80% and 100% of your motor level. Rapid mistakes let the current word finish. **Silent mode** replaces Voice with distance taps and disables speaker audio. You may still hear the motor itself.
 

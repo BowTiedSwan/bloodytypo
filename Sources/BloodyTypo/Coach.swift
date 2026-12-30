@@ -17,7 +17,8 @@ final class Coach: ObservableObject {
             if !prefs.useHaptics || prefs.directTaps != oldValue.directTaps ||
                 prefs.strength != oldValue.strength || prefs.frequency != oldValue.frequency ||
                 prefs.speaks != oldValue.speaks || prefs.motorLevel != oldValue.motorLevel ||
-                prefs.voice != oldValue.voice {
+                prefs.voice != oldValue.voice || prefs.word != oldValue.word ||
+                prefs.shuffleWords != oldValue.shuffleWords {
                 feedback.resetTrackpad()
             }
             if !preview { defaults.set(try? JSONEncoder().encode(prefs), forKey: "preferences") }

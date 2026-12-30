@@ -52,20 +52,35 @@ func snapshots(_ coach: Coach) async {
     precondition(selector.error(.near, vertical: "", preferences: voice) == nil)
     options.silent = true
     precondition(!options.speaks && options.outputStrength == .normal)
-    precondition(voice.voice == .smooth)
-    for style in VoiceStyle.allCases {
-        let frames = TrackpadVoice.no(style)
-        precondition(frames.count > 30 && frames.last!.start + frames.last!.duration < 580)
-        for frame in frames {
-            precondition((0...1).contains(frame.firstWeight) && (0...1).contains(frame.level))
-            precondition(frame.firstHz > 0 && frame.firstHz < frame.secondHz && frame.secondHz <= 1600)
-            precondition((8...15).contains(frame.duration))
-            let tones = frame.tones(style)
-            precondition(abs(tones.reduce(0.0) { $0 + $1.1 } - 1) < 1e-8)
-            for (hz, weight) in tones {
-                precondition(hz > 0 && (0...1).contains(weight))
-                let cycles = hz * frame.duration / 1000
-                if style == .smooth { precondition(abs(cycles.rounded() - cycles) < 1e-8) }
+    precondition(voice.voice == .smooth && voice.word == .no && voice.shuffleWords != true)
+    for word in VoiceWord.allCases {
+        precondition(word.next(shuffle: false, after: word) == word)
+        precondition(word.next(shuffle: true, after: word) != word)
+        options.voiceWord = word
+        options.shuffleWords = true
+        let saved = try! JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(options))
+        precondition(saved.word == word && saved.shuffleWords == true)
+        for style in VoiceStyle.allCases {
+            let frames = TrackpadVoice.frames(for: word, style: style)
+            precondition(frames.count > 20 && frames.last!.end < 450)
+            precondition(zip(frames, frames.dropFirst()).allSatisfy { $0.end <= $1.start + 0.001 })
+            if word == .no {
+                precondition(frames.last!.end < 275)
+                let last = frames.last!
+                precondition(frames.suffix(4).allSatisfy { $0.duration == last.duration && $0.firstHz == last.firstHz })
+            }
+            if word == .fuck { precondition(frames.first!.unvoiced && frames.last!.unvoiced) }
+            for frame in frames {
+                precondition((0...1).contains(frame.firstWeight) && (0...1).contains(frame.level))
+                precondition(frame.firstHz > 0 && frame.firstHz < frame.secondHz && frame.secondHz <= 4000)
+                precondition((6...15).contains(frame.duration))
+                let tones = frame.tones(style)
+                precondition(abs(tones.reduce(0.0) { $0 + $1.1 } - 1) < 1e-8)
+                for (hz, weight) in tones {
+                    precondition(hz > 0 && hz <= 4000 && (0...1).contains(weight))
+                    let cycles = hz * frame.duration / 1000
+                    if style == .smooth && !frame.unvoiced { precondition(abs(cycles.rounded() - cycles) < 1e-8) }
+                }
             }
         }
     }
@@ -134,6 +149,8 @@ func snapshots(_ coach: Coach) async {
     await save("rumble")
     coach.prefs.rumbleHz = .voice
     await save("voice")
+    coach.prefs.shuffleWords = true
+    await save("shuffle")
     coach.prefs.haptics = false
     coach.prefs.silent = true
     precondition(coach.prefs.useHaptics)

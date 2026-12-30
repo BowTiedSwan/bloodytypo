@@ -4,7 +4,16 @@ enum VoiceStyle: String, Codable, CaseIterable {
     case smooth = "Smooth", robot = "Robot"
 }
 
-/// One voiced syllable, synthesized in pitch periods as in No Speaker (MIT).
+enum VoiceWord: String, Codable, CaseIterable {
+    case no = "No", wrong = "Wrong!", fuck = "Fuck"
+
+    func next(shuffle: Bool, after previous: VoiceWord?) -> VoiceWord {
+        guard shuffle else { return self }
+        return Self.allCases.filter { $0 != previous }.randomElement() ?? self
+    }
+}
+
+/// Short reactions synthesized in pitch periods as in No Speaker (MIT).
 /// Only a compact resonance contour is needed; no TTS or audio file at runtime.
 enum TrackpadVoice {
     struct Frame {
@@ -14,11 +23,13 @@ enum TrackpadVoice {
         let secondHz: Double
         let firstWeight: Double
         let level: Double
+        var unvoiced = false
+        var end: Double { start + duration }
 
         // The motor starts each sine at phase zero. Blend neighboring harmonics
         // so each also ends at zero as the resonances slide between them.
         func tones(_ style: VoiceStyle) -> [(Double, Double)] {
-            if style == .robot { return [(firstHz, firstWeight), (secondHz, 1 - firstWeight)] }
+            if unvoiced || style == .robot { return [(firstHz, firstWeight), (secondHz, 1 - firstWeight)] }
             let pitch = 1000 / duration
             var result = [(pitch, 0.14)]
             func add(_ frequency: Double, _ weight: Double) {
@@ -35,49 +46,80 @@ enum TrackpadVoice {
     }
 
     // Time (ms), fundamental, two formants (Hz), lower formant share, envelope.
-    // Nasal onset, quick opening to /o/, then round the vowel and drop the pitch.
-    private static let contour: [(Double, Double, Double, Double, Double, Double)] = [
-        (  0,  86, 215, 1490, 0.78, 0.18),
-        ( 22,  89, 215, 1490, 0.78, 0.61),
-        ( 76,  95, 220, 1450, 0.80, 0.54),
-        ( 94,  99, 245, 1390, 0.75, 0.48),
-        (115, 102, 370, 1240, 0.63, 0.80),
-        (136, 104, 495, 1110, 0.54, 0.95),
-        (185, 102, 480, 1050, 0.56, 1.00),
-        (230,  94, 452,  980, 0.58, 0.92),
-        (295,  82, 418,  900, 0.61, 0.83),
-        (370,  76, 376,  810, 0.66, 0.71),
-        (420,  73, 350,  760, 0.69, 0.53),
-        (465,  71, 330,  730, 0.72, 0.00)
+    private typealias Point = (Double, Double, Double, Double, Double, Double)
+
+    // Clip the /o/ on a steady pitch. Only the last pitch period softens.
+    private static let no: [Point] = [
+        (  0,  97, 218, 1540, 0.84, 0.20),
+        ( 20, 103, 225, 1530, 0.84, 0.64),
+        ( 65, 110, 233, 1500, 0.81, 0.58),
+        ( 79, 112, 268, 1420, 0.74, 0.40),
+        (100, 114, 510, 1180, 0.60, 0.93),
+        (126, 112, 510, 1090, 0.60, 1.00),
+        (176, 108, 445,  950, 0.63, 0.95),
+        (210, 108, 410,  889, 0.67, 0.92),
+        (251, 108, 410,  889, 0.67, 0.92),
+        (261, 108, 410,  889, 0.67, 0.00)
     ]
 
-    // A longer nasal consonant with a brief dip at the release. The vowel
-    // opens quickly, then the second resonance falls as the lips round.
-    private static let smoothContour: [(Double, Double, Double, Double, Double, Double)] = [
-        (  0,  96, 235, 1590, 0.84, 0.05),
-        ( 35, 101, 240, 1560, 0.86, 0.60),
-        ( 88, 106, 250, 1540, 0.84, 0.66),
-        (117, 110, 255, 1510, 0.80, 0.37),
-        (136, 114, 370, 1370, 0.68, 0.58),
-        (161, 118, 535, 1210, 0.62, 0.90),
-        (205, 119, 515, 1140, 0.60, 1.00),
-        (253, 113, 490, 1060, 0.61, 0.94),
-        (318, 100, 450,  990, 0.63, 0.85),
-        (384,  91, 410,  890, 0.66, 0.76),
-        (446,  86, 350,  790, 0.68, 0.56),
-        (495,  84, 325,  735, 0.72, 0.26),
-        (540,  83, 310,  710, 0.75, 0.00)
+    // Rhotic onset, accented open vowel and a distinctly nasal /ŋ/.
+    private static let wrong: [Point] = [
+        (  0, 100, 265, 1520, 0.56, 0.15),
+        ( 28, 106, 327, 1490, 0.51, 0.68),
+        ( 67, 118, 419, 1190, 0.52, 0.77),
+        ( 95, 130, 682, 1040, 0.56, 1.00),
+        (147, 128, 704, 1055, 0.55, 0.98),
+        (226, 110, 689, 1050, 0.59, 0.90),
+        (260, 100, 625, 1060, 0.61, 0.79),
+        (288,  93, 248, 1120, 0.79, 0.48),
+        (323,  91, 190, 1290, 0.85, 0.61),
+        (372,  88, 182, 1430, 0.83, 0.44),
+        (398,  88, 180, 1450, 0.82, 0.00)
     ]
 
-    static func no(_ style: VoiceStyle) -> [Frame] {
-        let points = style == .smooth ? smoothContour : contour
+    // Leave room either side of /ʌ/ for the fricative and the stop.
+    private static let vowel: [Point] = [
+        ( 96, 124, 436, 1030, 0.60, 0.50),
+        (118, 131, 567, 1090, 0.58, 1.00),
+        (149, 121, 627, 1150, 0.60, 0.96),
+        (194, 106, 617, 1240, 0.57, 0.89),
+        (227,  98, 575, 1340, 0.53, 0.79),
+        (246,  96, 387, 1550, 0.49, 0.35),
+        (255,  96, 360, 1650, 0.48, 0.00)
+    ]
+
+    static func frames(for word: VoiceWord, style: VoiceStyle) -> [Frame] {
+        switch word {
+        case .no: return voiced(no, style)
+        case .wrong: return voiced(wrong, style)
+        case .fuck:
+            // A short closure before the /k/ makes its release stand out.
+            return noise(start: 0, levels: [0.07,0.12,0.16,0.19,0.21,0.24,0.26,0.25,
+                                            0.28,0.28,0.29,0.30,0.28,0.26,0.25,0.21])
+                + voiced(vowel, style)
+                + noise(start: 308, levels: [0.61,0.50,0.35,0.21,0.13,0.09,0.05])
+        }
+    }
+
+    private static func noise(start: Double, levels: [Double]) -> [Frame] {
+        // Short, changing pairs of high frequencies approximate air noise.
+        levels.enumerated().map { i, level in
+            let first = (start == 0 ? 1900 : 1430) + (i * 557 + i * i * 31) % 925
+            let second = 2950 + (i * 733 + 317) % 995
+            return Frame(start: start + Double(i * 6), duration: 6, firstHz: Double(first),
+                         secondHz: Double(second), firstWeight: start == 0 ? 0.42 : 0.74,
+                         level: level, unvoiced: true)
+        }
+    }
+
+    private static func voiced(_ points: [Point], _ style: VoiceStyle) -> [Frame] {
         var frames: [Frame] = []
-        var ms = 0.0
+        var ms = points[0].0
         for (a, b) in zip(points, points.dropFirst()) {
             while ms < b.0 {
                 let t = (ms - a.0) / (b.0 - a.0)
                 func mix(_ x: Double, _ y: Double) -> Double { x + t * (y - x) }
-                let period = 1000 / mix(a.1, b.1)
+                let period = 1000 / (style == .robot ? 96 : mix(a.1, b.1))
                 frames.append(Frame(start: ms, duration: period, firstHz: mix(a.2, b.2),
                                     secondHz: mix(a.3, b.3), firstWeight: mix(a.4, b.4),
                                     level: mix(a.5, b.5)))

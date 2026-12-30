@@ -29,6 +29,7 @@ final class Feedback: ObservableObject {
     private var actuator: DirectTrackpad?
     private var nextRumble = ContinuousClock.now
     private var nextVoice = ContinuousClock.now
+    private var lastWord: VoiceWord?
     @Published private(set) var testMessage = ""
     @Published private(set) var directFailed = false
     @Published private(set) var rumbleFailed = false
@@ -159,10 +160,13 @@ final class Feedback: ObservableObject {
                 if test { try await Task.sleep(for: .milliseconds(350)) }
                 try Task.checkCancellation()
                 guard let self else { return }
-                if test { self.testMessage = "No!" }
+                let word = preferences.word.next(shuffle: preferences.shuffleWords == true, after: self.lastWord)
+                self.lastWord = word
+                let frames = TrackpadVoice.frames(for: word, style: preferences.voice)
+                if test { self.testMessage = word.rawValue }
                 if self.actuator == nil { self.actuator = DirectTrackpad() }
-                self.nextVoice = .now.advanced(by: .milliseconds(580))
-                let count = try await self.actuator?.sayNo(preferences.voice, level: level) ?? 0
+                self.nextVoice = .now.advanced(by: .milliseconds((frames.last?.end ?? 0) + 70))
+                let count = try await self.actuator?.speak(frames, style: preferences.voice, level: level) ?? 0
                 try Task.checkCancellation()
                 self.rumbleFailed = count == 0
                 if count == 0 {
@@ -170,7 +174,11 @@ final class Feedback: ObservableObject {
                 } else {
                     self.directFailed = false
                 }
-                if test { self.testMessage = "" }
+                if test {
+                    try await Task.sleep(for: .milliseconds(500))
+                    try Task.checkCancellation()
+                    self.testMessage = ""
+                }
             } catch { /* Cancelled by navigation, a new preview or a settings change. */ }
         }
     }
@@ -274,6 +282,9 @@ struct Preferences: Codable {
     var rumbleLevel: Double?
     var voiceStyle: VoiceStyle?
     var voice: VoiceStyle { voiceStyle ?? .smooth }
+    var voiceWord: VoiceWord?
+    var word: VoiceWord { voiceWord ?? .no }
+    var shuffleWords: Bool?
     var motorLevel: Double { min(1, max(0.1, rumbleLevel ?? 0.55)) }
     var voiceSelected: Bool { strength == .rumble && frequency == .voice }
     var speaks: Bool { voiceSelected && useHaptics && !silent }

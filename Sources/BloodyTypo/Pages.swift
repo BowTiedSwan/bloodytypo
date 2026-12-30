@@ -246,7 +246,7 @@ struct SettingsPage: View {
         }
     }
     var feedbackHelp: String {
-        if coach.prefs.speaks { return "The farther you miss, the louder the “No”. Percentages are relative to your motor level." }
+        if coach.prefs.speaks { return "The farther you miss, the louder the voice. Percentages are relative to your motor level." }
         if coach.prefs.silent { return "The farther you miss, the more pulses you’ll feel." }
         switch coach.prefs.mistake {
         case .buzz: return "The buzz pans toward the correct key. Rising pitch means move up, falling means move down. Deeper, longer buzzes mean a farther reach."
@@ -260,6 +260,10 @@ private struct TrackpadSetup: View {
     @EnvironmentObject var coach: Coach
     @ObservedObject var feedback: Feedback
     var direct: Bool { coach.prefs.directTaps == true }
+    var previewTitle: String {
+        guard coach.prefs.speaks else { return "Test 3 \(coach.prefs.outputStrength.unit)s" }
+        return coach.prefs.shuffleWords == true ? "Play next" : "Play “\(coach.prefs.word.rawValue)”"
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -267,7 +271,7 @@ private struct TrackpadSetup: View {
                     get: { direct }, set: { coach.prefs.directTaps = $0 }))
                 Spacer()
                 Text(feedback.testMessage).foregroundStyle(Color.bright)
-                Button(coach.prefs.speaks ? "Play “No”" : "Test 3 \(coach.prefs.outputStrength.unit)s") {
+                Button(previewTitle) {
                     feedback.testTrackpad(coach.prefs)
                 }
                     .buttonStyle(ActionStyle(primary: true))
@@ -293,6 +297,18 @@ private struct TrackpadSetup: View {
                     } else {
                         Button("Compare frequencies") { feedback.testTrackpad(coach.prefs, compare: true) }
                             .buttonStyle(ActionStyle())
+                    }
+                }
+                if coach.prefs.voiceSelected {
+                    HStack {
+                        Picker("Word", selection: Binding(
+                            get: { coach.prefs.word }, set: { coach.prefs.voiceWord = $0 })) {
+                            ForEach(VoiceWord.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented).frame(maxWidth: 420)
+                            .disabled(coach.prefs.shuffleWords == true)
+                        Spacer()
+                        Toggle("Shuffle", isOn: Binding(
+                            get: { coach.prefs.shuffleWords == true }, set: { coach.prefs.shuffleWords = $0 }))
                     }
                 }
                 if coach.prefs.outputStrength == .rumble {
@@ -321,9 +337,11 @@ private struct TrackpadSetup: View {
             return "Keep a fingertip on the trackpad during the test. For hands on the keys, try Direct taps, which uses a private macOS interface."
         }
         if coach.prefs.voiceSelected {
-            return coach.prefs.silent
-                ? "Silent mode replaces Voice with distance taps. Turn it off to hear “No”."
-                : "The trackpad itself says a low “No” on mistakes, even with your Mac’s speakers muted. Use Silent mode for taps only."
+            if coach.prefs.silent { return "Silent mode replaces Voice with distance taps. Turn it off to hear the trackpad speak." }
+            if coach.prefs.shuffleWords == true {
+                return "Shuffle picks from all three words, including “Fuck”, without repeating the last one. The trackpad is audible even with speakers muted."
+            }
+            return "The trackpad says “\(coach.prefs.word.rawValue)” on mistakes, even with your Mac’s speakers muted. Use Silent mode for taps only."
         }
         switch coach.prefs.strength {
         case .normal: return "Light to firm taps based on distance. Direct taps use a private macOS interface and work without trackpad contact."
