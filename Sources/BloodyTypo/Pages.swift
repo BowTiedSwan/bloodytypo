@@ -186,10 +186,15 @@ struct SettingsPage: View {
                 }
                 if coach.prefs.useHaptics { TrackpadSetup(feedback: coach.feedback) }
                 HStack {
-                    Picker("Mistakes", selection: $coach.prefs.mistake) {
-                        ForEach(MistakeSound.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented).frame(maxWidth: 450)
+                    if coach.prefs.speaks {
+                        Text("Mistakes: trackpad voice").foregroundStyle(Color.muted)
+                    } else {
+                        Picker("Mistakes", selection: $coach.prefs.mistake) {
+                            ForEach(MistakeSound.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented).frame(maxWidth: 450)
+                    }
                     Spacer()
+                    if coach.prefs.speaks { Text("Typewriter") }
                     Image(systemName: "speaker.wave.2")
                     Slider(value: $coach.prefs.volume).frame(width: 205).accessibilityLabel("Volume")
                     Text("\(percent(coach.prefs.volume))")
@@ -209,8 +214,12 @@ struct SettingsPage: View {
                                    let image = NSImage(contentsOf: url) {
                                     Image(nsImage: image).resizable().frame(width: 160, height: 40)
                                 }
-                                let unit = coach.prefs.strength.unit
-                                Text(band == .near ? "Near · 1 \(unit)" : band == .middle ? "Medium · 2 \(unit)s" : "Far · 3 \(unit)s")
+                                if coach.prefs.speaks {
+                                    Text(band == .near ? "Near · 60%" : band == .middle ? "Medium · 80%" : "Far · 100%")
+                                } else {
+                                    let unit = coach.prefs.outputStrength.unit
+                                    Text(band == .near ? "Near · 1 \(unit)" : band == .middle ? "Medium · 2 \(unit)s" : "Far · 3 \(unit)s")
+                                }
                             }.padding(14).frame(maxWidth: .infinity)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.rule)).contentShape(Rectangle())
                         }
@@ -237,6 +246,7 @@ struct SettingsPage: View {
         }
     }
     var feedbackHelp: String {
+        if coach.prefs.speaks { return "The farther you miss, the louder the “No”. Percentages are relative to your motor level." }
         if coach.prefs.silent { return "The farther you miss, the more pulses you’ll feel." }
         switch coach.prefs.mistake {
         case .buzz: return "The buzz pans toward the correct key. Rising pitch means move up, falling means move down. Deeper, longer buzzes mean a farther reach."
@@ -257,7 +267,9 @@ private struct TrackpadSetup: View {
                     get: { direct }, set: { coach.prefs.directTaps = $0 }))
                 Spacer()
                 Text(feedback.testMessage).foregroundStyle(Color.bright)
-                Button("Test 3 \(coach.prefs.strength.unit)s") { feedback.testTrackpad(coach.prefs) }
+                Button(coach.prefs.speaks ? "Play “No”" : "Test 3 \(coach.prefs.outputStrength.unit)s") {
+                    feedback.testTrackpad(coach.prefs)
+                }
                     .buttonStyle(ActionStyle(primary: true))
             }
             if direct {
@@ -270,18 +282,29 @@ private struct TrackpadSetup: View {
                 HStack {
                     Picker("Frequency", selection: Binding(
                         get: { coach.prefs.frequency }, set: { coach.prefs.rumbleHz = $0 })) {
-                        ForEach(RumbleFrequency.allCases, id: \.self) { Text("\($0.rawValue) Hz").tag($0) }
-                    }.pickerStyle(.segmented).frame(maxWidth: 480)
+                        ForEach(RumbleFrequency.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }.pickerStyle(.segmented).frame(maxWidth: 520)
                     Spacer()
-                    Button("Compare frequencies") { feedback.testTrackpad(coach.prefs, compare: true) }
-                        .buttonStyle(ActionStyle())
+                    if !coach.prefs.voiceSelected {
+                        Button("Compare frequencies") { feedback.testTrackpad(coach.prefs, compare: true) }
+                            .buttonStyle(ActionStyle())
+                    }
+                }
+                if coach.prefs.outputStrength == .rumble {
+                    HStack {
+                        Text("Motor level")
+                        Slider(value: Binding(get: { coach.prefs.motorLevel },
+                                              set: { coach.prefs.rumbleLevel = $0 }), in: 0.1...1, step: 0.05)
+                            .frame(width: 230).accessibilityLabel("Trackpad motor level")
+                        Text("\(percent(coach.prefs.motorLevel))")
+                    }
                 }
             }
             if direct && feedback.directFailed {
                 Text("Direct taps unavailable. Using standard taps: keep a fingertip on the trackpad.")
                     .foregroundStyle(.orange)
             } else if feedback.rumbleFailed {
-                Text("Rumble unavailable. Mistakes will use firm taps instead.").foregroundStyle(.orange)
+                Text("Custom vibration unavailable. Mistakes will use firm taps instead.").foregroundStyle(.orange)
             } else {
                 Text(helpText)
                     .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
@@ -291,6 +314,11 @@ private struct TrackpadSetup: View {
     var helpText: String {
         guard direct else {
             return "Keep a fingertip on the trackpad during the test. For hands on the keys, try Direct taps, which uses a private macOS interface."
+        }
+        if coach.prefs.voiceSelected {
+            return coach.prefs.silent
+                ? "Silent mode replaces Voice with distance taps. Turn it off to hear “No”."
+                : "The trackpad itself says a low “No” on mistakes, even with your Mac’s speakers muted. Use Silent mode for taps only."
         }
         switch coach.prefs.strength {
         case .normal: return "Light to firm taps based on distance. Direct taps use a private macOS interface and work without trackpad contact."

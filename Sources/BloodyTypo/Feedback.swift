@@ -28,6 +28,7 @@ final class Feedback: ObservableObject {
     private var errorPlayer: AVAudioPlayer?
     private var actuator: DirectTrackpad?
     private var nextRumble = ContinuousClock.now
+    private var nextVoice = ContinuousClock.now
     @Published private(set) var testMessage = ""
     @Published private(set) var directFailed = false
     @Published private(set) var rumbleFailed = false
@@ -79,6 +80,8 @@ final class Feedback: ObservableObject {
     }
 
     func miss(_ band: Band, pan: Float, vertical: String = "", preferences: Preferences) {
+        // Let the syllable finish if a second typo arrives mid-word.
+        if preferences.speaks && nextVoice > .now { return }
         stop()
         if let sound = selector.error(band, vertical: vertical, preferences: preferences) {
             errorPlayer?.stop()
@@ -98,9 +101,14 @@ final class Feedback: ObservableObject {
     }
 
     private func perform(_ band: Band, preferences: Preferences, test: Bool, compare: Bool = false) {
+        if preferences.speaks && !compare {
+            playVoice(band, preferences: preferences, test: test)
+            return
+        }
         let direct = preferences.directTaps == true
-        let isRumble = preferences.strength == .rumble
-        let steps = compare && isRumble ? TapStrength.comparison : preferences.strength.sequence(band, test: test)
+        let strength = preferences.outputStrength
+        let isRumble = strength == .rumble
+        let steps = compare && isRumble ? TapStrength.comparison : strength.sequence(band, test: test)
         burst = Task { [weak self] in
             var useDirect = direct
             var useWave = isRumble
@@ -115,12 +123,11 @@ final class Feedback: ObservableObject {
                     guard !Task.isCancelled else { return }
                 }
                 if test && step.first {
-                    self.testMessage = step.frequency.map { "\($0.rawValue) Hz" }
-                        ?? "\(preferences.strength.unit.capitalized) \(step.group) / 3"
+                    self.testMessage = step.frequency?.label ?? "\(strength.unit.capitalized) \(step.group) / 3"
                 }
                 if useWave {
                     if self.actuator == nil { self.actuator = DirectTrackpad() }
-                    if self.actuator?.rumble(step.frequency ?? preferences.frequency) == true {
+                    if self.actuator?.rumble(step.frequency ?? preferences.frequency, level: preferences.motorLevel) == true {
                         self.nextRumble = .now.advanced(by: .milliseconds(RumbleFrequency.spacingMS))
                         if self.rumbleFailed { self.rumbleFailed = false }
                         if self.directFailed { self.directFailed = false }
@@ -142,6 +149,29 @@ final class Feedback: ObservableObject {
                 guard !Task.isCancelled else { return }
                 self?.testMessage = ""
             }
+        }
+    }
+
+    private func playVoice(_ band: Band, preferences: Preferences, test: Bool) {
+        let level = preferences.motorLevel * (band == .near ? 0.6 : band == .middle ? 0.8 : 1)
+        burst = Task { [weak self] in
+            do {
+                if test { try await Task.sleep(for: .milliseconds(350)) }
+                try Task.checkCancellation()
+                guard let self else { return }
+                if test { self.testMessage = "No!" }
+                if self.actuator == nil { self.actuator = DirectTrackpad() }
+                self.nextVoice = .now.advanced(by: .milliseconds(580))
+                let count = try await self.actuator?.sayNo(level: level) ?? 0
+                try Task.checkCancellation()
+                self.rumbleFailed = count == 0
+                if count == 0 {
+                    if !self.sendDirect(.firm) { self.standardTap(band) }
+                } else {
+                    self.directFailed = false
+                }
+                if test { self.testMessage = "" }
+            } catch { /* Cancelled by navigation, a new preview or a settings change. */ }
         }
     }
 
@@ -183,7 +213,7 @@ enum TapStrength: String, CaseIterable, Codable {
         var frequency: RumbleFrequency?
     }
 
-    static let comparison: [Step] = RumbleFrequency.allCases.enumerated().flatMap { index, hz in
+    static let comparison: [Step] = RumbleFrequency.tones.enumerated().flatMap { index, hz in
         [Step(tap: .firm, group: index + 1, first: true, delay: 900, frequency: hz),
          Step(tap: .firm, group: index + 1, first: false, delay: 340, frequency: hz)]
     }
@@ -217,7 +247,7 @@ enum TapStrength: String, CaseIterable, Codable {
 struct SoundSelector {
     private var lastScream = 0
     mutating func error(_ band: Band, vertical: String, preferences: Preferences) -> String? {
-        guard !preferences.silent else { return nil }
+        guard !preferences.silent, !preferences.speaks else { return nil }
         switch preferences.mistake {
         case .buzz: return band.rawValue + (vertical.isEmpty ? "" : "-\(vertical)")
         case .splash: return "splash"
@@ -241,6 +271,11 @@ struct Preferences: Codable {
     var tapStrength: TapStrength?
     var rumbleHz: RumbleFrequency?
     var frequency: RumbleFrequency { rumbleHz ?? .mid }
+    var rumbleLevel: Double?
+    var motorLevel: Double { min(1, max(0.1, rumbleLevel ?? 0.55)) }
+    var voiceSelected: Bool { strength == .rumble && frequency == .voice }
+    var speaks: Bool { voiceSelected && useHaptics && !silent }
+    var outputStrength: TapStrength { voiceSelected && silent ? .normal : strength }
     var strength: TapStrength { directTaps == true ? tapStrength ?? .normal : .normal }
     var clicks = true
     var mistake = MistakeSound.buzz

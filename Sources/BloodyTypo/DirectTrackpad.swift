@@ -3,6 +3,9 @@ import IOKit
 
 enum RumbleFrequency: Int, CaseIterable, Codable {
     case low = 120, mid = 160, high = 200, highest = 240
+    case voice = 0
+    static let tones = allCases.filter { $0 != .voice }
+    var label: String { self == .voice ? "Voice" : "\(rawValue) Hz" }
     // Whole cycles at each preset. Keep time for the motor to rest between pulses.
     static let durationMS = 75
     static let spacingMS = 175
@@ -73,21 +76,44 @@ final class DirectTrackpad {
     }
 
     // Adapted from Cody Collier's No Speaker (MIT, see Resources/NoSpeaker-LICENSE.txt).
-    // Submit one finite waveform to the driver; no streaming or per-cycle timer.
-    func rumble(_ frequency: RumbleFrequency) -> Bool {
+    func rumble(_ frequency: RumbleFrequency, level: Double) -> Bool {
+        guard frequency != .voice else { return false }
+        return play([(Double(frequency.rawValue), 1)], ms: Double(RumbleFrequency.durationMS), level: level)
+    }
+
+    @MainActor
+    func sayNo(level: Double) async throws -> Int {
+        let frames = TrackpadVoice.no
+        let start = ContinuousClock.now
+        var sent = 0
+        for frame in frames {
+            let deadline = start.advanced(by: .milliseconds(frame.start))
+            if deadline > .now {
+                try await Task.sleep(until: deadline, tolerance: .microseconds(150), clock: .continuous)
+            }
+            try Task.checkCancellation()
+            // Skip expired frames after UI stalls instead of sending a backlog.
+            if deadline.advanced(by: .milliseconds(frame.duration)) <= .now { continue }
+            guard play([(frame.firstHz, frame.firstWeight), (frame.secondHz, 1 - frame.firstWeight)],
+                       ms: frame.duration, level: frame.level * level) else { return 0 }
+            sent += 1
+        }
+        return sent
+    }
+
+    private func play(_ tones: [(Double, Double)], ms: Double, level: Double) -> Bool {
         guard let waves = Self.waves else { return false }
-        let ms = Double(RumbleFrequency.durationMS)
-        let tone: [String: Any] = [
-            "Type": "Sine", "Amplitude": 1.0, "DurationMS": ms,
-            "DelayMS": 0.0, "FrequencykHz": Double(frequency.rawValue) / 1000
-        ]
+        let components: [[String: Any]] = tones.map { hz, amplitude in
+            ["Type": "Sine", "Amplitude": amplitude, "DurationMS": ms,
+             "DelayMS": 0.0, "FrequencykHz": hz / 1000]
+        }
         let shape: [String: Any] = [
             "BaseWaveform": ["Type": "Gaussian", "Amplitude": 0.0, "DurationMS": ms],
-            "Tones": [tone]
+            "Tones": components
         ]
         guard let wave = waves.make(shape as CFDictionary, 0) else { return false }
         defer { Unmanaged<AnyObject>.fromOpaque(wave).release() }
         let motor = Unmanaged.passUnretained(device).toOpaque()
-        return waves.play(wave, motor, 0, 1, 0) == KERN_SUCCESS
+        return waves.play(wave, motor, 0, Float(min(1, max(0, level))), 0) == KERN_SUCCESS
     }
 }

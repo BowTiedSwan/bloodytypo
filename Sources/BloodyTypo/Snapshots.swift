@@ -41,7 +41,23 @@ func snapshots(_ coach: Coach) async {
     options.rumbleHz = .high
     let tuned = try! JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(options))
     precondition(tuned.frequency == .high && tuned.strength == .rumble)
-    precondition(TapStrength.comparison.compactMap(\.frequency) == RumbleFrequency.allCases.flatMap { [$0, $0] })
+    precondition(TapStrength.comparison.compactMap(\.frequency) == RumbleFrequency.tones.flatMap { [$0, $0] })
+    precondition(RumbleFrequency.tones.map(\.rawValue) == [120,160,200,240])
+    options.rumbleHz = .voice
+    precondition(!options.speaks && options.motorLevel == 0.55)
+    options.haptics = true
+    options.rumbleLevel = 0.4
+    let voice = try! JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(options))
+    precondition(voice.speaks && voice.motorLevel == 0.4)
+    precondition(selector.error(.near, vertical: "", preferences: voice) == nil)
+    options.silent = true
+    precondition(!options.speaks && options.outputStrength == .normal)
+    precondition(TrackpadVoice.no.count > 30 && TrackpadVoice.no.last!.start < 480)
+    for frame in TrackpadVoice.no {
+        precondition((0...1).contains(frame.firstWeight) && (0...1).contains(frame.level))
+        precondition(frame.firstHz > 0 && frame.firstHz < frame.secondHz && frame.secondHz <= 1600)
+        precondition((9...15).contains(frame.duration))
+    }
     precondition(TapStrength.comparison.allSatisfy { $0.delay >= RumbleFrequency.spacingMS })
     precondition(RumbleFrequency.durationMS * 2 < RumbleFrequency.spacingMS)
     options.directTaps = false
@@ -105,6 +121,8 @@ func snapshots(_ coach: Coach) async {
     await save("burst")
     coach.prefs.tapStrength = .rumble
     await save("rumble")
+    coach.prefs.rumbleHz = .voice
+    await save("voice")
     coach.prefs.haptics = false
     coach.prefs.silent = true
     precondition(coach.prefs.useHaptics)
