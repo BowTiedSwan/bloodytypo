@@ -14,7 +14,8 @@ final class Coach: ObservableObject {
     @Published var prefs: Preferences {
         didSet {
             if prefs.silent && !oldValue.silent { feedback.silence() }
-            if !prefs.useHaptics || prefs.directTaps != oldValue.directTaps || prefs.strength != oldValue.strength {
+            if !prefs.useHaptics || prefs.directTaps != oldValue.directTaps ||
+                prefs.strength != oldValue.strength || prefs.frequency != oldValue.frequency {
                 feedback.resetTrackpad()
             }
             if !preview { defaults.set(try? JSONEncoder().encode(prefs), forKey: "preferences") }

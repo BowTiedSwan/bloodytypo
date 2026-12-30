@@ -42,8 +42,11 @@ For hands on the keys, enable **Direct taps (experimental)**. This optional mode
 - **Normal** uses light, medium and firm taps according to distance.
 - **Firm** uses a firm tap even for adjacent-key misses.
 - **Burst** groups three built-in effects (thud, click, firm tap) at 45 ms intervals. One group means near, two mean medium, three mean far. Try **Test 3 bursts** with your fingers on the home row. The trackpad motor has a fixed physical limit, so the effect through the keys varies by Mac.
+- **Rumble** sends one, two or three 75 ms sine pulses for near, medium or far misses. Pulses start at least 175 ms apart, including across rapid mistakes. If the driver rejects a custom waveform, the app tries firm taps, then standard AppKit feedback.
 
-The strength setting is saved locally and also applies in Silent mode.
+**Tune Rumble:** Click **Compare frequencies**, put your fingers on F and J, and watch the frequency readout. You’ll get two pulses each at 120, 160, 200 and 240 Hz. Select the frequency you feel best and click **Test 3 pulses** to confirm. Comparing leaves the saved selection unchanged. The starting frequency is 160 Hz. Your strength and frequency are saved locally. Silent mode disables speaker audio, but you may still hear the trackpad motor.
+
+The custom waveform code is adapted from [No Speaker by Cody Collier](https://github.com/os6/nospeaker/tree/390da3e7cc395727fb02870267dc661ba08bd0f3) ([MIT license](Sources/BloodyTypo/Resources/NoSpeaker-LICENSE.txt)). Only the built-in trackpad produces vibration. How much reaches your fingertips through the keys varies by Mac.
 
 ## Practice
 

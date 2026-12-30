@@ -209,7 +209,7 @@ struct SettingsPage: View {
                                    let image = NSImage(contentsOf: url) {
                                     Image(nsImage: image).resizable().frame(width: 160, height: 40)
                                 }
-                                let unit = coach.prefs.strength == .burst ? "burst" : "tap"
+                                let unit = coach.prefs.strength.unit
                                 Text(band == .near ? "Near · 1 \(unit)" : band == .middle ? "Medium · 2 \(unit)s" : "Far · 3 \(unit)s")
                             }.padding(14).frame(maxWidth: .infinity)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.rule)).contentShape(Rectangle())
@@ -257,18 +257,31 @@ private struct TrackpadSetup: View {
                     get: { direct }, set: { coach.prefs.directTaps = $0 }))
                 Spacer()
                 Text(feedback.testMessage).foregroundStyle(Color.bright)
-                Button(coach.prefs.strength == .burst ? "Test 3 bursts" : "Test 3 taps") { feedback.testTrackpad(coach.prefs) }
+                Button("Test 3 \(coach.prefs.strength.unit)s") { feedback.testTrackpad(coach.prefs) }
                     .buttonStyle(ActionStyle(primary: true))
             }
             if direct {
                 Picker("Strength", selection: Binding(
                     get: { coach.prefs.strength }, set: { coach.prefs.tapStrength = $0 })) {
                     ForEach(TapStrength.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented).frame(maxWidth: 430)
+                }.pickerStyle(.segmented).frame(maxWidth: 480)
+            }
+            if coach.prefs.strength == .rumble {
+                HStack {
+                    Picker("Frequency", selection: Binding(
+                        get: { coach.prefs.frequency }, set: { coach.prefs.rumbleHz = $0 })) {
+                        ForEach(RumbleFrequency.allCases, id: \.self) { Text("\($0.rawValue) Hz").tag($0) }
+                    }.pickerStyle(.segmented).frame(maxWidth: 480)
+                    Spacer()
+                    Button("Compare frequencies") { feedback.testTrackpad(coach.prefs, compare: true) }
+                        .buttonStyle(ActionStyle())
+                }
             }
             if direct && feedback.directFailed {
                 Text("Direct taps unavailable. Using standard taps: keep a fingertip on the trackpad.")
                     .foregroundStyle(.orange)
+            } else if feedback.rumbleFailed {
+                Text("Rumble unavailable. Mistakes will use firm taps instead.").foregroundStyle(.orange)
             } else {
                 Text(helpText)
                     .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
@@ -283,6 +296,7 @@ private struct TrackpadSetup: View {
         case .normal: return "Light to firm taps based on distance. Direct taps use a private macOS interface and work without trackpad contact."
         case .firm: return "Every tap uses the firm preset. Try Burst if the taps are hard to feel through the keys."
         case .burst: return "Three quick impacts per burst. Test with your hands on the home row. Vibration through the keys varies by Mac."
+        case .rumble: return "Rest your fingers on F and J. Compare plays two pulses at each frequency. Select the one you feel best. The motor may hum."
         }
     }
 }

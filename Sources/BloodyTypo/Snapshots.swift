@@ -36,6 +36,16 @@ func snapshots(_ coach: Coach) async {
     options.directTaps = true
     let roundTrip = try! JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(options))
     precondition(roundTrip.strength == .burst)
+    precondition(roundTrip.frequency == .mid)
+    options.tapStrength = .rumble
+    options.rumbleHz = .high
+    let tuned = try! JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(options))
+    precondition(tuned.frequency == .high && tuned.strength == .rumble)
+    precondition(TapStrength.comparison.compactMap(\.frequency) == RumbleFrequency.allCases.flatMap { [$0, $0] })
+    precondition(TapStrength.comparison.allSatisfy { $0.delay >= RumbleFrequency.spacingMS })
+    precondition(RumbleFrequency.durationMS * 2 < RumbleFrequency.spacingMS)
+    options.directTaps = false
+    precondition(options.strength == .normal)
     for (band, count) in [(Band.near, 1), (.middle, 2), (.far, 3)] {
         let steps = TapStrength.burst.sequence(band, test: false)
         precondition(steps.count == 3 * count && steps.filter(\.first).count == count)
@@ -44,6 +54,10 @@ func snapshots(_ coach: Coach) async {
         precondition(steps.map(\.delay).reduce(0,+) <= 520)
         precondition(TapStrength.firm.sequence(band, test: false).allSatisfy { $0.tap == .firm })
         precondition(TapStrength.normal.sequence(band, test: true).count == count)
+        let pulses = TapStrength.rumble.sequence(band, test: false)
+        precondition(pulses.count == count && pulses.first?.delay == 0)
+        precondition(pulses.dropFirst().allSatisfy { $0.delay >= RumbleFrequency.spacingMS })
+        precondition(pulses.allSatisfy { $0.first && $0.tap == .firm })
     }
     options = Preferences()
     precondition(selector.error(.near, vertical: "up", preferences: options) == "near-up")
@@ -89,6 +103,8 @@ func snapshots(_ coach: Coach) async {
     coach.prefs.directTaps = true
     coach.prefs.tapStrength = .burst
     await save("burst")
+    coach.prefs.tapStrength = .rumble
+    await save("rumble")
     coach.prefs.haptics = false
     coach.prefs.silent = true
     precondition(coach.prefs.useHaptics)

@@ -27,8 +27,10 @@ final class Feedback: ObservableObject {
     private var selector = SoundSelector()
     private var errorPlayer: AVAudioPlayer?
     private var actuator: DirectTrackpad?
+    private var nextRumble = ContinuousClock.now
     @Published private(set) var testMessage = ""
     @Published private(set) var directFailed = false
+    @Published private(set) var rumbleFailed = false
 
     init() {
         for url in Assets.bundle.urls(forResourcesWithExtension: "wav", subdirectory: nil) ?? [] {
@@ -52,6 +54,7 @@ final class Feedback: ObservableObject {
         stop()
         actuator = nil
         directFailed = false
+        rumbleFailed = false
     }
 
     func silence() {
@@ -86,31 +89,58 @@ final class Feedback: ObservableObject {
     }
 
     /// Delay the first pulse so the physical button click doesn't mask it.
-    func testTrackpad(_ preferences: Preferences) {
+    func testTrackpad(_ preferences: Preferences, compare: Bool = false) {
         stop()
         guard preferences.useHaptics else { return }
         silence()
         testMessage = "Ready…"
-        perform(.far, preferences: preferences, test: true)
+        perform(.far, preferences: preferences, test: true, compare: compare)
     }
 
-    private func perform(_ band: Band, preferences: Preferences, test: Bool) {
+    private func perform(_ band: Band, preferences: Preferences, test: Bool, compare: Bool = false) {
         let direct = preferences.directTaps == true
-        let steps = preferences.strength.sequence(band, test: test)
+        let isRumble = preferences.strength == .rumble
+        let steps = compare && isRumble ? TapStrength.comparison : preferences.strength.sequence(band, test: test)
         burst = Task { [weak self] in
             var useDirect = direct
+            var useWave = isRumble
             for step in steps {
                 if step.delay > 0 {
                     do { try await Task.sleep(for: .milliseconds(step.delay)) } catch { return }
                 }
                 guard !Task.isCancelled, let self else { return }
+                // A new miss cancels queued steps, but a submitted waveform plays to completion.
+                if useWave && self.nextRumble > .now {
+                    do { try await Task.sleep(until: self.nextRumble, clock: .continuous) } catch { return }
+                    guard !Task.isCancelled else { return }
+                }
                 if test && step.first {
-                    let label = preferences.strength == .burst ? "Burst" : "Tap"
-                    self.testMessage = "\(label) \(step.group) / 3"
+                    self.testMessage = step.frequency.map { "\($0.rawValue) Hz" }
+                        ?? "\(preferences.strength.unit.capitalized) \(step.group) / 3"
+                }
+                if useWave {
+                    if self.actuator == nil { self.actuator = DirectTrackpad() }
+                    if self.actuator?.rumble(step.frequency ?? preferences.frequency) == true {
+                        self.nextRumble = .now.advanced(by: .milliseconds(RumbleFrequency.spacingMS))
+                        if self.rumbleFailed { self.rumbleFailed = false }
+                        if self.directFailed { self.directFailed = false }
+                        continue
+                    }
+                    useWave = false
+                    self.rumbleFailed = true
+                    if compare {
+                        self.testMessage = ""
+                        return
+                    }
                 }
                 if useDirect { useDirect = self.sendDirect(step.tap) }
                 // Only one fallback tap per group, even after a partial burst.
                 if !useDirect && step.first { self.standardTap(band) }
+            }
+            if test {
+                do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+                guard !Task.isCancelled else { return }
+                self?.testMessage = ""
             }
         }
     }
@@ -135,13 +165,27 @@ final class Feedback: ObservableObject {
 }
 
 enum TapStrength: String, CaseIterable, Codable {
-    case normal = "Normal", firm = "Firm", burst = "Burst"
+    case normal = "Normal", firm = "Firm", burst = "Burst", rumble = "Rumble"
+
+    var unit: String {
+        switch self {
+        case .normal, .firm: return "tap"
+        case .burst: return "burst"
+        case .rumble: return "pulse"
+        }
+    }
 
     struct Step {
         let tap: DirectTrackpad.Tap
         let group: Int
         let first: Bool
         let delay: Int // Milliseconds since the previous pulse
+        var frequency: RumbleFrequency?
+    }
+
+    static let comparison: [Step] = RumbleFrequency.allCases.enumerated().flatMap { index, hz in
+        [Step(tap: .firm, group: index + 1, first: true, delay: 900, frequency: hz),
+         Step(tap: .firm, group: index + 1, first: false, delay: 340, frequency: hz)]
     }
 
     func sequence(_ band: Band, test: Bool) -> [Step] {
@@ -149,10 +193,16 @@ enum TapStrength: String, CaseIterable, Codable {
         let group: [DirectTrackpad.Tap]
         switch self {
         case .normal: group = [band == .near ? .light : band == .middle ? .medium : .firm]
-        case .firm: group = [.firm]
+        case .firm, .rumble: group = [.firm] // Also the fallback if custom waves are unavailable.
         case .burst: group = [.thud, .click, .firm]
         }
-        let gap = test ? 340 : self == .burst ? 125 : 105
+        let gap: Int
+        switch self {
+        case _ where test: gap = 340
+        case .rumble: gap = RumbleFrequency.spacingMS
+        case .burst: gap = 125
+        case .normal, .firm: gap = 105
+        }
         var steps = [Step]()
         for n in 1...count {
             for (i, wave) in group.enumerated() {
@@ -189,6 +239,8 @@ struct Preferences: Codable {
     // Missing in v0.1.0; preserve existing settings and require explicit opt-in.
     var directTaps: Bool?
     var tapStrength: TapStrength?
+    var rumbleHz: RumbleFrequency?
+    var frequency: RumbleFrequency { rumbleHz ?? .mid }
     var strength: TapStrength { directTaps == true ? tapStrength ?? .normal : .normal }
     var clicks = true
     var mistake = MistakeSound.buzz
