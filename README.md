@@ -37,6 +37,14 @@ For hands on the keys, enable **Direct taps (experimental)**. This optional mode
 
 [See a wrong-key splash](Docs/miss.png) · [See the feedback controls](Docs/settings.png)
 
+**Want a stronger cue through the keys?** With Direct taps on, choose a strength:
+
+- **Normal** uses light, medium and firm taps according to distance.
+- **Firm** uses a firm tap even for adjacent-key misses.
+- **Burst** groups three built-in effects (thud, click, firm tap) at 45 ms intervals. One group means near, two mean medium, three mean far. Try **Test 3 bursts** with your fingers on the home row. The trackpad motor has a fixed physical limit, so the effect through the keys varies by Mac.
+
+The strength setting is saved locally and also applies in Silent mode.
+
 ## Practice
 
 - **19 lessons per layout**: 91 exercises on QWERTY and 93 on Dvorak. Work through key pairs, returns to home, hand changes, mixed reviews, common words, capitals, punctuation, numbers, symbols, prose and code.

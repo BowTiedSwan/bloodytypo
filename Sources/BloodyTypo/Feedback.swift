@@ -82,17 +82,7 @@ final class Feedback: ObservableObject {
             errorPlayer = play(sound, pan: pan, volume: preferences.volume)
         }
         guard preferences.useHaptics else { return }
-        let count = band == .near ? 1 : band == .middle ? 2 : 3
-        let direct = preferences.directTaps == true
-        tap(band, direct: direct)
-        guard count > 1 else { return }
-        burst = Task { [weak self] in
-            for _ in 1..<count {
-                do { try await Task.sleep(for: .milliseconds(105)) } catch { return }
-                guard !Task.isCancelled else { return }
-                self?.tap(band, direct: direct)
-            }
-        }
+        perform(band, preferences: preferences, test: false)
     }
 
     /// Delay the first pulse so the physical button click doesn't mask it.
@@ -101,31 +91,76 @@ final class Feedback: ObservableObject {
         guard preferences.useHaptics else { return }
         silence()
         testMessage = "Ready…"
+        perform(.far, preferences: preferences, test: true)
+    }
+
+    private func perform(_ band: Band, preferences: Preferences, test: Bool) {
+        let direct = preferences.directTaps == true
+        let steps = preferences.strength.sequence(band, test: test)
         burst = Task { [weak self] in
-            for index in 1...3 {
-                do { try await Task.sleep(for: .milliseconds(index == 1 ? 650 : 340)) } catch { return }
+            var useDirect = direct
+            for step in steps {
+                if step.delay > 0 {
+                    do { try await Task.sleep(for: .milliseconds(step.delay)) } catch { return }
+                }
                 guard !Task.isCancelled, let self else { return }
-                self.tap(.far, direct: preferences.directTaps == true)
-                self.testMessage = "Tap \(index) / 3"
+                if test && step.first {
+                    let label = preferences.strength == .burst ? "Burst" : "Tap"
+                    self.testMessage = "\(label) \(step.group) / 3"
+                }
+                if useDirect { useDirect = self.sendDirect(step.tap) }
+                // Only one fallback tap per group, even after a partial burst.
+                if !useDirect && step.first { self.standardTap(band) }
             }
         }
     }
 
-    private func tap(_ band: Band, direct: Bool) {
-        if direct {
-            let shape: DirectTrackpad.Tap = band == .near ? .light : band == .middle ? .medium : .firm
-            if actuator == nil { actuator = DirectTrackpad() }
-            if actuator?.send(shape) == true {
-                if directFailed { directFailed = false }
-                return
-            }
-            // Drop stale handles after sleep or device changes. Retry on the next pulse.
-            actuator = nil
-            if !directFailed { directFailed = true }
+    private func sendDirect(_ shape: DirectTrackpad.Tap) -> Bool {
+        if actuator == nil { actuator = DirectTrackpad() }
+        if actuator?.send(shape) == true {
+            if directFailed { directFailed = false }
+            return true
         }
+        // Drop stale handles after sleep or device changes. Retry on the next miss.
+        actuator = nil
+        if !directFailed { directFailed = true }
+        return false
+    }
+
+    private func standardTap(_ band: Band) {
         let pattern: NSHapticFeedbackManager.FeedbackPattern =
             band == .near ? .alignment : band == .middle ? .levelChange : .generic
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
+    }
+}
+
+enum TapStrength: String, CaseIterable, Codable {
+    case normal = "Normal", firm = "Firm", burst = "Burst"
+
+    struct Step {
+        let tap: DirectTrackpad.Tap
+        let group: Int
+        let first: Bool
+        let delay: Int // Milliseconds since the previous pulse
+    }
+
+    func sequence(_ band: Band, test: Bool) -> [Step] {
+        let count = band == .near ? 1 : band == .middle ? 2 : 3
+        let group: [DirectTrackpad.Tap]
+        switch self {
+        case .normal: group = [band == .near ? .light : band == .middle ? .medium : .firm]
+        case .firm: group = [.firm]
+        case .burst: group = [.thud, .click, .firm]
+        }
+        let gap = test ? 340 : self == .burst ? 125 : 105
+        var steps = [Step]()
+        for n in 1...count {
+            for (i, wave) in group.enumerated() {
+                let delay = steps.isEmpty ? (test ? 650 : 0) : i == 0 ? gap : 45
+                steps.append(Step(tap: wave, group: n, first: i == 0, delay: delay))
+            }
+        }
+        return steps
     }
 }
 
@@ -153,6 +188,8 @@ struct Preferences: Codable {
     var haptics = true
     // Missing in v0.1.0; preserve existing settings and require explicit opt-in.
     var directTaps: Bool?
+    var tapStrength: TapStrength?
+    var strength: TapStrength { directTaps == true ? tapStrength ?? .normal : .normal }
     var clicks = true
     var mistake = MistakeSound.buzz
     var silent = false

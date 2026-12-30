@@ -51,7 +51,8 @@ final class DirectTrackpad {
 
     deinit { _ = close(device) }
 
-    enum Tap: Int32 { case light = 4, medium = 5, firm = 6 }
+    // Built-in effects only. Leave the undocumented waveform parameters at zero.
+    enum Tap: Int32 { case click = 2, light = 4, medium = 5, firm = 6, thud = 16 }
 
     func send(_ tap: Tap) -> Bool {
         pulse(device, tap.rawValue, 0, 0, 0) == KERN_SUCCESS

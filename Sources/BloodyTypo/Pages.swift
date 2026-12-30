@@ -209,7 +209,8 @@ struct SettingsPage: View {
                                    let image = NSImage(contentsOf: url) {
                                     Image(nsImage: image).resizable().frame(width: 160, height: 40)
                                 }
-                                Text(band == .near ? "Near · 1 tap" : band == .middle ? "Medium · 2 taps" : "Far · 3 taps")
+                                let unit = coach.prefs.strength == .burst ? "burst" : "tap"
+                                Text(band == .near ? "Near · 1 \(unit)" : band == .middle ? "Medium · 2 \(unit)s" : "Far · 3 \(unit)s")
                             }.padding(14).frame(maxWidth: .infinity)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.rule)).contentShape(Rectangle())
                         }
@@ -236,7 +237,7 @@ struct SettingsPage: View {
         }
     }
     var feedbackHelp: String {
-        if coach.prefs.silent { return "The farther you miss, the more taps you’ll feel." }
+        if coach.prefs.silent { return "The farther you miss, the more pulses you’ll feel." }
         switch coach.prefs.mistake {
         case .buzz: return "The buzz pans toward the correct key. Rising pitch means move up, falling means move down. Deeper, longer buzzes mean a farther reach."
         case .splash: return "A wet splat points toward the correct side of the keyboard."
@@ -256,18 +257,32 @@ private struct TrackpadSetup: View {
                     get: { direct }, set: { coach.prefs.directTaps = $0 }))
                 Spacer()
                 Text(feedback.testMessage).foregroundStyle(Color.bright)
-                Button("Test 3 taps") { feedback.testTrackpad(coach.prefs) }
+                Button(coach.prefs.strength == .burst ? "Test 3 bursts" : "Test 3 taps") { feedback.testTrackpad(coach.prefs) }
                     .buttonStyle(ActionStyle(primary: true))
+            }
+            if direct {
+                Picker("Strength", selection: Binding(
+                    get: { coach.prefs.strength }, set: { coach.prefs.tapStrength = $0 })) {
+                    ForEach(TapStrength.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented).frame(maxWidth: 430)
             }
             if direct && feedback.directFailed {
                 Text("Direct taps unavailable. Using standard taps: keep a fingertip on the trackpad.")
                     .foregroundStyle(.orange)
             } else {
-                Text(direct
-                     ? "Uses a private macOS interface to pulse the built-in trackpad without touch. The effect is strongest on the pad itself."
-                     : "Keep a fingertip on the trackpad during the test. For hands on the keys, try Direct taps, which uses a private macOS interface.")
+                Text(helpText)
                     .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             }
         }.padding(16).background(Color.panel)
+    }
+    var helpText: String {
+        guard direct else {
+            return "Keep a fingertip on the trackpad during the test. For hands on the keys, try Direct taps, which uses a private macOS interface."
+        }
+        switch coach.prefs.strength {
+        case .normal: return "Light to firm taps based on distance. Direct taps use a private macOS interface and work without trackpad contact."
+        case .firm: return "Every tap uses the firm preset. Try Burst if the taps are hard to feel through the keys."
+        case .burst: return "Three quick impacts per burst. Test with your hands on the home row. Vibration through the keys varies by Mac."
+        }
     }
 }

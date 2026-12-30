@@ -30,6 +30,21 @@ func snapshots(_ coach: Coach) async {
     let legacy = try! JSONEncoder().encode(options)
     let restored = try! JSONDecoder().decode(Preferences.self, from: legacy)
     precondition(restored.directTaps == nil && !restored.useHaptics && restored.mistake == .splash)
+    precondition(restored.strength == .normal)
+    options.tapStrength = .burst
+    precondition(options.strength == .normal)
+    options.directTaps = true
+    let roundTrip = try! JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(options))
+    precondition(roundTrip.strength == .burst)
+    for (band, count) in [(Band.near, 1), (.middle, 2), (.far, 3)] {
+        let steps = TapStrength.burst.sequence(band, test: false)
+        precondition(steps.count == 3 * count && steps.filter(\.first).count == count)
+        precondition(steps.prefix(3).map(\.tap) == [.thud, .click, .firm])
+        precondition(steps.first?.delay == 0 && steps.dropFirst().allSatisfy { $0.delay >= 45 })
+        precondition(steps.map(\.delay).reduce(0,+) <= 520)
+        precondition(TapStrength.firm.sequence(band, test: false).allSatisfy { $0.tap == .firm })
+        precondition(TapStrength.normal.sequence(band, test: true).count == count)
+    }
     options = Preferences()
     precondition(selector.error(.near, vertical: "up", preferences: options) == "near-up")
     options.mistake = .splash
@@ -72,6 +87,8 @@ func snapshots(_ coach: Coach) async {
     }
     coach.prefs.mistake = .scream
     coach.prefs.directTaps = true
+    coach.prefs.tapStrength = .burst
+    await save("burst")
     coach.prefs.haptics = false
     coach.prefs.silent = true
     precondition(coach.prefs.useHaptics)
